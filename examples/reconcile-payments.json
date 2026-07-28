@@ -1,0 +1,58 @@
+{
+  "contract": "reconcile-payments",
+  "actor": "accounting-ops",
+  "issued": "2026-07-28T00:00:00Z",
+  "ttl_seconds": 14400,
+  "nonce": "run-2026-07-28-001",
+  "scope": {
+    "closures": [
+      {
+        "ref": "ledger/daily",
+        "fields": ["entries", "amount", "counterparty", "date", "drift"]
+      }
+    ]
+  },
+  "effects": [
+    {
+      "id": "fix-mismatch",
+      "on": {
+        "closure": "ledger/daily",
+        "path": "entries",
+        "where": { "field": "drift", "op": ">", "value": 3 }
+      },
+      "class": "compensatable",
+      "compensated_by": "reverse-entry",
+      "repeatable": true
+    }
+  ],
+  "bounds": [
+    { "metric": "sum", "field": "amount", "max": 5000, "per": 86400 },
+    { "metric": "count", "max": 200, "per": 86400 },
+    { "metric": "distinct", "field": "counterparty", "max": 40, "per": 86400 }
+  ],
+  "authority": {
+    "policy": "payments-std",
+    "signer": "policy-engine",
+    "escalate": {
+      "when": { "field": "amount", "op": ">", "value": 500 },
+      "to": "cfo"
+    }
+  },
+  "verify": {
+    "over": {
+      "name": "reconciliation-report",
+      "fields": [
+        { "name": "mismatches", "type": "integer" },
+        { "name": "balanced", "type": "boolean" }
+      ]
+    },
+    "assertions": [
+      { "type": "invariant", "ref": "ledger-balanced" },
+      { "type": "delta", "field": "mismatches", "op": "<=", "value": 0 }
+    ]
+  },
+  "receipt": {
+    "commits_to": "trace-digest",
+    "narrative": "advisory-only"
+  }
+}

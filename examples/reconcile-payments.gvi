@@ -1,0 +1,35 @@
+# GVI-0 surface language — the worked example.
+# Compiles to examples/reconcile-payments.json, byte-for-byte in structure.
+
+contract reconcile-payments
+actor accounting-ops
+issued 2026-07-28T00:00:00Z
+ttl 4h
+nonce run-2026-07-28-001
+
+scope
+closure ledger/daily fields entries, amount, counterparty, date, drift
+
+effect fix-mismatch
+on ledger/daily.entries where drift > 3
+class compensatable by reverse-entry
+repeatable true
+
+bounds
+sum(amount) max 5000 USD per 24h
+count max 200 per 24h
+distinct(counterparty) max 40 per 24h
+
+authority
+policy payments-std
+signer policy-engine
+escalate on amount > 500 to cfo
+
+verify
+over reconciliation-report fields mismatches:integer, balanced:boolean
+invariant ledger-balanced
+delta mismatches <= 0
+
+receipt
+commits-to trace-digest
+narrative advisory-only

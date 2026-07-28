@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gvi.dev/schema/gvi-contract.schema.json",
+  "title": "GVI-0 Contract",
+  "description": "Wire encoding for a Grammar of Verifiable Intent (GVI-0) contract. Structural validity only; semantic typing rules T1-T5 are enforced by the reference validator.",
+  "type": "object",
+  "required": ["contract", "actor", "issued", "ttl_seconds", "nonce", "scope", "effects", "bounds", "authority", "verify", "receipt"],
+  "additionalProperties": false,
+  "properties": {
+    "contract": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "actor": { "type": "string", "minLength": 1 },
+    "issued": { "type": "string", "format": "date-time" },
+    "ttl_seconds": { "type": "integer", "exclusiveMinimum": 0 },
+    "nonce": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Replay protection: one execution per (contract, nonce). Charset is confined: nonce text never becomes a path." },
+    "scope": {
+      "type": "object",
+      "required": ["closures"],
+      "additionalProperties": false,
+      "properties": {
+        "closures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["ref", "fields"],
+            "additionalProperties": false,
+            "properties": {
+              "ref": { "type": "string", "minLength": 1 },
+              "fields": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "effects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "on", "class", "repeatable"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "on": { "$ref": "#/$defs/target" },
+          "class": { "enum": ["reversible", "compensatable", "irreversible"] },
+          "compensated_by": { "type": "string" },
+          "prevention_boundary": { "type": "string" },
+          "repeatable": { "type": "boolean" },
+          "limit": {
+            "type": "object",
+            "required": ["field", "max", "unit"],
+            "additionalProperties": false,
+            "properties": {
+              "field": { "type": "string" },
+              "max": { "type": "number", "exclusiveMinimum": 0 },
+              "unit": { "type": "string" }
+            },
+            "description": "Per-action cap: intents whose fields[field] exceed max are refused. Enforced by the executor (v0.7)."
+          }
+        }
+      }
+    },
+    "bounds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["metric", "max", "per"],
+        "additionalProperties": false,
+        "properties": {
+          "metric": { "enum": ["count", "sum", "distinct"] },
+          "field": { "type": "string" },
+          "max": { "type": "number", "exclusiveMinimum": 0 },
+          "per": { "anyOf": [ { "const": "action" }, { "type": "integer", "exclusiveMinimum": 0 } ] }
+        }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "required": ["policy", "signer"],
+      "additionalProperties": false,
+      "properties": {
+        "policy": { "type": "string", "minLength": 1 },
+        "signer": { "type": "string", "minLength": 1 },
+        "escalate": {
+          "type": "object",
+          "required": ["when", "to"],
+          "additionalProperties": false,
+          "properties": {
+            "when": { "$ref": "#/$defs/predicate" },
+            "to": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "verify": {
+      "type": "object",
+      "required": ["over", "assertions"],
+      "additionalProperties": false,
+      "properties": {
+        "over": {
+          "type": "object",
+          "required": ["name", "fields"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "anyOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "required": ["name", "type"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": { "type": "string", "minLength": 1 },
+                      "type": { "enum": ["number", "integer", "string", "boolean", "any"] }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "enum": ["predicate", "delta", "invariant"] },
+              "expr": { "$ref": "#/$defs/predicate" },
+              "field": { "type": "string" },
+              "op": { "type": "string" },
+              "value": {},
+              "ref": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "required": ["commits_to"],
+      "additionalProperties": false,
+      "properties": {
+        "commits_to": { "const": "trace-digest" },
+        "narrative": { "const": "advisory-only" }
+      }
+    }
+  },
+  "$defs": {
+    "target": {
+      "type": "object",
+      "required": ["closure", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "closure": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "where": { "$ref": "#/$defs/predicate" }
+      }
+    },
+    "predicate": {
+      "type": "object",
+      "oneOf": [
+        {
+          "required": ["field", "op", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "type": "string" },
+            "op": { "enum": ["==", "!=", "<", "<=", ">", ">=", "in", "not-in"] },
+            "value": {}
+          }
+        },
+        {
+          "required": ["and"],
+          "additionalProperties": false,
+          "properties": { "and": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/predicate" } } }
+        },
+        {
+          "required": ["or"],
+          "additionalProperties": false,
+          "properties": { "or": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/predicate" } } }
+        },
+        {
+          "required": ["not"],
+          "additionalProperties": false,
+          "properties": { "not": { "$ref": "#/$defs/predicate" } }
+        }
+      ]
+    }
+  }
+}

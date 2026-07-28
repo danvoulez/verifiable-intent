@@ -1,0 +1,6 @@
+# Minimum versions, not exact pins: exact pins alone do not prove
+# reproducibility (a package index may legitimately not carry one specific
+# release), and security fixes must be able to flow. The CI matrix plus the
+# test corpus are the reproducibility evidence.
+pynacl>=1.5.0
+pytest>=8.0
